@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>מערכת ניהול לוגיסטית - V3.7</title>
+    <style>
+        :root { --neon-green: #00ff41; --danger-red: #ff0000; }
+        body { background: #f0f2f5; font-family: 'Segoe UI', sans-serif; margin: 0; overflow: hidden; }
+        
+        /* תצוגת כיסוי */
+        .cover-ui { height: 100vh; display: flex; flex-direction: column; background: #fff; }
+        .top-bar { background: #2c3e50; color: white; padding: 15px; font-weight: bold; display: flex; justify-content: space-between; }
+        .map-preview { flex: 1; background: #eee; }
+        .order-card { margin: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; background: #fafafa; }
+
+        /* הממשק הסודי */
+        #ghost-unit { display: none; position: fixed; inset: 0; background: #000; z-index: 99999; color: var(--neon-green); font-family: monospace; padding: 10px; }
+        .hud-overlay { border: 1px solid var(--neon-green); padding: 10px; margin-bottom: 5px; position: relative; overflow: hidden; }
+        
+        /* מצלמה וסורק */
+        .cam-container { position: relative; width: 100%; height: 200px; border: 1px solid var(--neon-green); }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        #face-box { 
+            position: absolute; border: 2px solid var(--neon-green); 
+            width: 80px; height: 80px; top: 50%; left: 50%; 
+            transform: translate(-50%, -50%); display: none;
+            box-shadow: 0 0 15px var(--neon-green);
+        }
+        .scan-line {
+            position: absolute; width: 100%; height: 2px; background: var(--neon-green);
+            top: 0; animation: scanMove 2s linear infinite;
+        }
+        @keyframes scanMove { from { top: 0; } to { top: 100%; } }
+
+        .biometric-data { font-size: 10px; color: #fff; margin-top: 5px; background: rgba(0,50,0,0.5); padding: 5px; }
+        .tac-btn { background: #002200; color: var(--neon-green); border: 1px solid var(--neon-green); padding: 10px; width: 100%; margin-top: 5px; cursor: pointer; }
+        .terminal { background: #000; font-size: 10px; height: 60px; overflow-y: auto; border: 1px solid #004400; padding: 5px; margin-top: 5px; color: #0f0; }
+    </style>
+</head>
+<body>
+
+    <div class="cover-ui" id="delivery-ui">
+        <div class="top-bar"><span>לוגיסטיקה - V3.7</span> <span id="clock">--:--</span></div>
+        <div class="map-preview">
+            <iframe width="100%" height="100%" frameborder="0" src="http://googleusercontent.com/maps.google.com/8" style="filter: grayscale(1);"></iframe>
+        </div>
+        <div class="order-card">
+            <div id="ghost-trigger" style="font-size: 9px; color: #ccc;">AUTH_TOKEN: 442-BIO-X</div>
+            <h4 style="margin: 5px 0;">יעד: בית הנער (תל מונד)</h4>
+            <p style="font-size: 13px;">סטטוס: סריקת כתובת למסירה...</p>
+        </div>
+    </div>
+
+    <div id="ghost-unit">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+            <span style="color: red; animation: blink 1s infinite;">● BIOMETRIC_SCAN_LIVE</span>
+            <button onclick="exitGhost()" style="color:red; background:none; border:none; font-size:18px;">[X]</button>
+        </div>
+
+        <div class="cam-container">
+            <video id="v-preview" autoplay playsinline></video>
+            <div id="face-box"></div>
+            <div class="scan-line"></div>
+        </div>
+
+        <div class="biometric-data" id="bio-output">
+            ID: SEARCHING...<br>MATCH: ---%<br>STATUS: PENDING
+        </div>
+
+        <div class="hud-overlay" style="height: 120px; padding: 0;">
+            <iframe width="100%" height="100%" frameborder="0" src="http://googleusercontent.com/maps.google.com/9"></iframe>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <button class="tac-btn" onclick="captureTarget()">נעל מטרה</button>
+            <button class="tac-btn" onclick="toggleBio()">סריקת פנים</button>
+        </div>
+
+        <div class="terminal" id="term-log">
+            > מערכת ביומטרית אותחלה.<br>
+            > ממתין לזיהוי חזותי בשטח...
+        </div>
+    </div>
+
+    <script>
+        const ghostTrigger = document.getElementById('ghost-trigger');
+        const ghostUI = document.getElementById('ghost-unit');
+        const faceBox = document.getElementById('face-box');
+        const bioOut = document.getElementById('bio-output');
+        const term = document.getElementById('term-log');
+        let timer;
+
+        // הפעלה סודית (5 שניות לחיצה)
+        ghostTrigger.addEventListener('touchstart', () => { timer = setTimeout(startGhost, 5000); });
+        ghostTrigger.addEventListener('touchend', () => clearTimeout(timer));
+
+        async function startGhost() {
+            ghostUI.style.display = 'block';
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                document.getElementById('v-preview').srcObject = stream;
+            } catch (e) { alert("גישה למצלמה נדחתה"); }
+        }
+
+        function toggleBio() {
+            faceBox.style.display = 'block';
+            term.innerHTML += "<br>> מנתח תווי פנים...";
+            setTimeout(() => {
+                bioOut.innerHTML = `ID: UNKNOWN_TARGET<br>MATCH: 14%<br>STATUS: <span style="color:orange">NOT_IN_LOCAL_DB</span>`;
+                term.innerHTML += "<br>> דגימה נשלחה למאגר המשטרתי...";
+            }, 3000);
+        }
+
+        function captureTarget() {
+            faceBox.style.borderColor = 'red';
+            faceBox.style.boxShadow = '0 0 20px red';
+            term.innerHTML += "<br>> מטרה ננעלה. תיעוד נשמר.";
+            setTimeout(() => faceBox.style.borderColor = '#00ff41', 2000);
+        }
+
+        function exitGhost() {
+            ghostUI.style.display = 'none';
+            const stream = document.getElementById('v-preview').srcObject;
+            if (stream) stream.getTracks().forEach(t => t.stop());
+        }
+
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        }, 1000);
+    </script>
+</body>
+</html>
